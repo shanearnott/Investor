@@ -492,14 +492,24 @@ function StocksSection(props: {
                       </span>
                       {(() => {
                         // Vesting badge, mirroring the property "Owned
-                        // outright / Mortgaged N% equity" pill. Pool size
-                        // is tranche grants + outright shares; vested is
-                        // what vestedSharesAt + outright adds up to.
-                        const trancheGranted = totalGrantedShares(h);
-                        const pool = trancheGranted + (h.shares_owned_outright ?? 0);
+                        // outright / Mortgaged N% equity" pill. The
+                        // numerator here is GROSS vested — sum of every
+                        // vest_event whose date <= today, plus outright
+                        // shares. Deliberately NOT vestedSharesAt, which
+                        // subtracts release-withholding and settled sells;
+                        // those come after vesting and shouldn't drag
+                        // the progress bar down. Matches the chart's
+                        // "Vested today: N sh (P%)" number.
+                        const pool = totalGrantedShares(h);
                         if (pool <= 0) return null;
-                        const vestedNow = vestedSharesAt(h, today) + (h.shares_owned_outright ?? 0);
-                        const pct = Math.max(0, Math.min(100, (vestedNow / pool) * 100));
+                        let grossVested = h.shares_owned_outright ?? 0;
+                        for (const t of h.tranches) {
+                          for (const ev of t.vest_events) {
+                            const d = parseISO(ev.vest_date);
+                            if (d && d <= today) grossVested += ev.shares;
+                          }
+                        }
+                        const pct = Math.max(0, Math.min(100, (grossVested / pool) * 100));
                         if (pct >= 99.95) {
                           return (
                             <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
