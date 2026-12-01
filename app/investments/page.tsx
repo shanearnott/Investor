@@ -483,11 +483,36 @@ function StocksSection(props: {
               <Card>
                 <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
                   <div>
-                    <CardTitle className="text-base">
-                      {h.ticker || h.company_name || "(unnamed)"}{" "}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        · {h.equity_type}
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                      <span>
+                        {h.ticker || h.company_name || "(unnamed)"}{" "}
+                        <span className="text-xs font-normal text-muted-foreground">
+                          · {h.equity_type}
+                        </span>
                       </span>
+                      {(() => {
+                        // Vesting badge, mirroring the property "Owned
+                        // outright / Mortgaged N% equity" pill. Pool size
+                        // is tranche grants + outright shares; vested is
+                        // what vestedSharesAt + outright adds up to.
+                        const trancheGranted = totalGrantedShares(h);
+                        const pool = trancheGranted + (h.shares_owned_outright ?? 0);
+                        if (pool <= 0) return null;
+                        const vestedNow = vestedSharesAt(h, today) + (h.shares_owned_outright ?? 0);
+                        const pct = Math.max(0, Math.min(100, (vestedNow / pool) * 100));
+                        if (pct >= 99.95) {
+                          return (
+                            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                              Fully vested
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800">
+                            Vesting · {pct.toFixed(0)}% vested
+                          </span>
+                        );
+                      })()}
                     </CardTitle>
                     <CardDescription>
                       {formatNumber(totalGrantedShares(h))} sh @{" "}
