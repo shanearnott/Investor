@@ -172,26 +172,61 @@ export function evaluateProject(args: {
   };
 
   for (const fs of project.funding) {
-    if (fs.kind === "cash") emitScenarioCash();
     if (fs.kind === "cash") {
+      // The first cash row absorbs the scenario-cash pool so the user
+      // sees ONE combined cash line in their chosen position, not two
+      // back-to-back "Cash · …" rows (one scenario-sourced, one user).
+      // Scenario portion is tax-free here (already paid at scenario
+      // sale rate); user portion also tax-free (plain cash).
+      const absorbScenarioCash = !scenarioCashEmitted;
+      const scenarioPortion = absorbScenarioCash ? Math.max(0, scenarioCashTotal) : 0;
+      if (absorbScenarioCash) scenarioCashEmitted = true;
+
       // Cash is the only kind where the user must say *how much* they
       // have — it's not derivable from any tracked asset. If the
       // amount is 0/blank we interpret that as "solve for it" — the
       // line reports the exact cash required to close the funding gap,
       // and treats itself as the closing source. Users who genuinely
       // want $0 cash can just remove the funding line instead.
-      const cashAvail = Math.max(0, fs.amount_or_shares);
-      const isPlaceholder = fs.amount_or_shares === 0 && remaining > 0;
-      const use = isPlaceholder
-        ? remaining
-        : (remaining > 0 ? Math.min(remaining, cashAvail) : 0);
-      const effectiveAvail = isPlaceholder ? use : cashAvail;
+      const userCashAvail = Math.max(0, fs.amount_or_shares);
+      const isPlaceholder = fs.amount_or_shares === 0 && remaining - scenarioPortion > 0;
+
+      // Draw scenario cash first (zero tax, already earmarked), then
+      // whatever the user said they have (or the solver fills the gap).
+      const useScenario = Math.min(scenarioPortion, remaining);
+      const remainingAfterScenario = Math.max(0, remaining - useScenario);
+      const useUser = isPlaceholder
+        ? remainingAfterScenario
+        : (remainingAfterScenario > 0 ? Math.min(remainingAfterScenario, userCashAvail) : 0);
+      const use = useScenario + useUser;
+      const userEffective = isPlaceholder ? useUser : userCashAvail;
+      const effectiveAvail = scenarioPortion + userEffective;
       totalAvailableNet += effectiveAvail;
+
+      const byStock: Record<string, number> = {};
+      if (scenarioPortion > 0) {
+        for (const [id, amount] of scenarioCashByStock) {
+          const h = holdingsById.get(id);
+          byStock[h?.ticker || h?.company_name || id] = amount;
+        }
+      }
+
+      const parts: string[] = [];
+      if (scenarioPortion > 0) {
+        parts.push(`${fmt0.format(scenarioPortion)} scenario cash from planned sales by ${target.toISOString().slice(0, 10)}`);
+      }
+      if (isPlaceholder) {
+        parts.push(`solve-for-gap fills ${fmt0.format(useUser)}`);
+      } else if (userCashAvail > 0) {
+        parts.push(`${fmt0.format(userCashAvail)} explicit`);
+      }
+      const label = parts.length > 0
+        ? `Cash · ${fmt0.format(effectiveAvail)} ${primary} (${parts.join(" + ")})`
+        : `Cash · ${fmt0.format(effectiveAvail)} ${primary} available`;
+
       lines.push({
         kind: "cash",
-        asset_label: isPlaceholder
-          ? `Cash required · ${fmt0.format(use)} ${primary} to close funding gap`
-          : `Cash · ${fmt0.format(cashAvail)} ${primary} available`,
+        asset_label: label,
         gross_proceeds: use,
         tax: 0,
         net_proceeds: use,
@@ -199,11 +234,16 @@ export function evaluateProject(args: {
           cash_available: effectiveAvail,
           cash_used: use,
           cash_remaining: effectiveAvail - use,
-          fully_used: effectiveAvail > 0 && use >= effectiveAvail,
+          fully_used: effectiveAvail > 0 && use >= effectiveAvail - 0.01,
           is_placeholder: isPlaceholder || undefined,
-          usage_note: isPlaceholder
-            ? "Blank amount — engine solved for the cash needed to close the gap."
-            : undefined,
+          scenario_portion: scenarioPortion > 0 ? scenarioPortion : undefined,
+          user_portion: userEffective > 0 ? userEffective : undefined,
+          by_stock: scenarioPortion > 0 ? byStock : undefined,
+          usage_note: scenarioPortion > 0
+            ? "Scenario portion already taxed at the scenario sale rate; user portion is plain cash."
+            : isPlaceholder
+              ? "Blank amount — engine solved for the cash needed to close the gap."
+              : undefined,
           note: !isPlaceholder && use === 0 && remaining <= 0
             ? "Not needed — project already funded."
             : undefined,
