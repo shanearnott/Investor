@@ -169,22 +169,34 @@ function ProjectCard({
   onDelete: () => void;
 }) {
   const { data, displayCurrency } = useData();
-  const [scenarioId, setScenarioId] = useState<string>(
-    project.scenario_id || scenarios[0]?.id || "",
-  );
-  const scenario = scenarios.find((s) => s.id === scenarioId) ?? scenarios[0];
 
-  // Evaluate in displayCurrency by overriding settings.primary_currency for this call
-  const ev = evaluateProject({
-    project,
-    scenario,
-    holdings: data.stocks,
-    properties: data.properties,
-    settings: {
-      ...data.settings,
-      primary_currency: displayCurrency as typeof data.settings.primary_currency,
-    },
-  });
+  // Evaluate against EVERY scenario at once — a per-scenario summary
+  // table replaces the old single-scenario Select so the user can see
+  // which scenarios fund the project and the leftover headroom in each.
+  const evalSettings = {
+    ...data.settings,
+    primary_currency: displayCurrency as typeof data.settings.primary_currency,
+  };
+  const scenarioResults = scenarios.map((s) => ({
+    scenario: s,
+    ev: evaluateProject({
+      project,
+      scenario: s,
+      holdings: data.stocks,
+      properties: data.properties,
+      settings: evalSettings,
+    }),
+  }));
+
+  // Pick the "primary" scenario for the detail collapsibles further down.
+  // Prefer the project's saved scenario_id, else the first scenario that
+  // actually funds, else the first one at all.
+  const primary =
+    scenarioResults.find((r) => r.scenario.id === project.scenario_id)
+    ?? scenarioResults.find((r) => r.ev.is_funded)
+    ?? scenarioResults[0];
+  const ev = primary?.ev;
+  if (!ev) return null;
 
   return (
     <Card>
@@ -216,15 +228,6 @@ function ProjectCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Label className="text-xs">Evaluate against</Label>
-          <Select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>
-            {scenarios.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </Select>
-        </div>
-
         {(() => {
           // Show the user's "other" configured currency as a sub-line so they
           // always have a second reference point, regardless of which they're
@@ -235,43 +238,86 @@ function ProjectCard({
             data.settings.secondary_currency,
           ];
           const subCcy = candidates.find((c) => c && c !== ev.primary_currency);
-          const tiles = [
-            { label: "Total cost", value: ev.total_cost },
-            { label: "Available (net of tax)", value: ev.total_available_net },
-            { label: "Drawn down", value: ev.total_net_funding },
-            { label: "Tax on drawdown", value: ev.total_tax },
-            { label: "Gross drawn", value: ev.total_gross },
-          ];
+          const subFor = (v: number) =>
+            subCcy
+              ? formatMoney(convert(v, ev.primary_currency, subCcy, data.settings), subCcy)
+              : undefined;
+
           return (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {tiles.map(({ label, value }) => (
+            <>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr]">
                 <Stat
-                  key={label}
-                  label={label}
-                  value={formatMoney(value, ev.primary_currency)}
-                  sub={
-                    subCcy
-                      ? formatMoney(
-                          convert(value, ev.primary_currency, subCcy, data.settings),
-                          subCcy,
-                        )
-                      : undefined
-                  }
+                  label="Total cost"
+                  value={formatMoney(ev.total_cost, ev.primary_currency)}
+                  sub={subFor(ev.total_cost)}
                 />
-              ))}
-            </div>
+                <div className="rounded-md border p-2">
+                  <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Evaluated against every scenario
+                  </div>
+                  {scenarios.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No scenarios defined. Add one in the Scenarios tab.
+                    </p>
+                  ) : (
+                    <table className="w-full text-left text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <th className="py-1 pr-2 font-normal">Scenario</th>
+                          <th className="py-1 pr-2 font-normal text-right">Available (net)</th>
+                          <th className="py-1 pr-2 font-normal text-right">Left over</th>
+                          <th className="py-1 font-normal text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {scenarioResults.map(({ scenario: s, ev: sev }) => {
+                          const leftover = sev.surplus_or_shortfall;
+                          return (
+                            <tr key={s.id} className="border-b last:border-0">
+                              <td className="py-1 pr-2">
+                                {s.name || "Untitled"}
+                              </td>
+                              <td className="py-1 pr-2 text-right">
+                                {formatMoney(sev.total_available_net, sev.primary_currency)}
+                              </td>
+                              <td
+                                className={`py-1 pr-2 text-right font-medium ${
+                                  leftover >= 0 ? "text-emerald-700" : "text-rose-700"
+                                }`}
+                              >
+                                {leftover >= 0 ? "+" : "−"}
+                                {formatMoney(Math.abs(leftover), sev.primary_currency)}
+                              </td>
+                              <td className="py-1 text-right">
+                                {sev.is_funded ? (
+                                  <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                                    ✓ Funded
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-medium text-rose-800">
+                                    ✗ Short
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                  {primary ? (
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Breakdown below uses <b>{primary.scenario.name}</b>
+                      {project.scenario_id === primary.scenario.id
+                        ? " (saved default)."
+                        : " (first funded scenario)."}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </>
           );
         })()}
-
-        {ev.is_funded ? (
-          <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            ✅ Funded — <b>{formatMoney(ev.surplus_or_shortfall, ev.primary_currency)}</b> of capacity remains across listed sources after this project.
-          </p>
-        ) : (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-            ❌ Shortfall of <b>{formatMoney(Math.abs(ev.surplus_or_shortfall), ev.primary_currency)}</b> — the listed sources cannot fully cover the project.
-          </p>
-        )}
 
         <details className="text-xs">
           <summary className="cursor-pointer font-medium">Funding lines</summary>
