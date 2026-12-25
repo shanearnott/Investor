@@ -290,12 +290,20 @@ function ProjectCard({
                               </td>
                               <td className="py-1 text-right">
                                 {sev.is_funded ? (
-                                  <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
-                                    ✓ Funded
+                                  <span
+                                    aria-label="Funded"
+                                    title="Funded"
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[12px] font-bold text-emerald-800"
+                                  >
+                                    ✓
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-medium text-rose-800">
-                                    ✗ Short
+                                  <span
+                                    aria-label="Short"
+                                    title="Short"
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-[12px] font-bold text-rose-800"
+                                  >
+                                    ✗
                                   </span>
                                 )}
                               </td>
