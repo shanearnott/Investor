@@ -17,7 +17,13 @@ import {
   type Settings,
   type StockHolding,
 } from "./models";
-import { projectPropertyValueAt, projectStockValueAt, resolveReleasePool, resolveScenarioSales } from "./projections";
+import {
+  applyScenarioTermination,
+  projectPropertyValueAt,
+  projectStockValueAt,
+  resolveReleasePool,
+  resolveScenarioSales,
+} from "./projections";
 import { propertySaleTax, stockSaleTax, yearsBetween } from "./tax";
 
 export type FundingLineResult = {
@@ -215,7 +221,13 @@ export function evaluateProject(args: {
 
       const v = projectStockValueAt(h, scenario, target, primary, settings);
       const projectedNative = v.projected_price;
-      const rawVested = vestedSharesAt(h, target);
+      // Honour the scenario's termination_date for this stock: tranche
+      // vest_events scheduled after the termination don't actually
+      // happen, so they shouldn't contribute to the vested-at-target
+      // count either. projectStockValueAt already applies the same
+      // adjustment internally for the price projection.
+      const adjustedHolding = applyScenarioTermination(h, scenario);
+      const rawVested = vestedSharesAt(adjustedHolding, target);
       const scenarioSold = scenarioSoldByStock.get(h.id) ?? 0;
       const scenarioWithheld = scenarioWithheldByStock.get(h.id) ?? 0;
       const scenarioCashFromStock = scenarioCashByStock.get(h.id) ?? 0;
