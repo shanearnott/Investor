@@ -454,12 +454,14 @@ function ProjectForm({
       ...d,
       target_date: d.target_date?.trim() || null,
       items: d.items.filter((i) => i.name.trim() && i.cost > 0),
-      // Keep cash sources with a positive amount and stock/property
-      // sources that name an actual asset. The engine no longer needs
-      // amount_or_shares for non-cash sources — it derives shares /
-      // fraction from the cost.
+      // Keep cash sources regardless of amount — amount 0 is a valid
+      // "solve for the gap" placeholder that the engine interprets as
+      // "fill in whatever cash is needed to close the funding gap"
+      // (projects-engine.ts:176). Stripping them here caused cash
+      // rows to vanish on save → reopen. Only drop non-cash rows
+      // that haven't been pointed at an asset yet.
       funding: d.funding.filter((f) =>
-        f.kind === "cash" ? f.amount_or_shares > 0 : Boolean(f.asset_id),
+        f.kind === "cash" ? true : Boolean(f.asset_id),
       ),
     });
     if (!parsed.success) {
