@@ -505,13 +505,20 @@ function ProjectForm({
             <Button size="sm" variant="outline" onClick={addItem}><Plus className="h-3 w-3" /> Add item</Button>
           </div>
           {d.items.map((item, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 rounded-md border p-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
-              <Input placeholder="Item" value={item.name} onChange={(e) => updateItem(idx, { ...item, name: e.target.value })} />
+            <div key={idx} className="grid grid-cols-[1fr_auto] gap-2 rounded-md border p-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
+              <Input className="col-span-2 sm:col-span-1" placeholder="Item" value={item.name} onChange={(e) => updateItem(idx, { ...item, name: e.target.value })} />
               <MoneyInput suffix={null} placeholder="Cost" value={item.cost} onChange={(n) => updateItem(idx, { ...item, cost: n })} />
               <Select value={item.currency} onChange={(e) => updateItem(idx, { ...item, currency: e.target.value as ProjectItem["currency"] })}>
                 {SUPPORTED_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
               </Select>
-              <Button size="icon" variant="ghost" onClick={() => removeItem(idx)}><Trash2 className="h-4 w-4" /></Button>
+              <button
+                type="button"
+                onClick={() => removeItem(idx)}
+                title="Remove"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           ))}
         </div>
@@ -532,8 +539,8 @@ function ProjectForm({
               key={idx}
               className={
                 fs.kind === "cash"
-                  ? "grid grid-cols-1 gap-2 rounded-md border p-2 sm:grid-cols-[1fr_2fr_1fr_auto]"
-                  : "grid grid-cols-1 gap-2 rounded-md border p-2 sm:grid-cols-[1fr_2fr_auto]"
+                  ? "grid grid-cols-[1fr_1fr] gap-2 rounded-md border p-2 sm:grid-cols-[1fr_2fr_1fr_auto]"
+                  : "grid grid-cols-[1fr_1fr] gap-2 rounded-md border p-2 sm:grid-cols-[1fr_2fr_auto]"
               }
             >
               <Select
@@ -572,25 +579,34 @@ function ProjectForm({
                   onChange={(n) => updateFunding(idx, { ...fs, amount_or_shares: n })}
                 />
               ) : null}
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => moveFunding(idx, -1)}
-                disabled={idx === 0}
-                title="Move up — earlier sources are drawn from first"
-              >
-                <ChevronUp className="h-4 w-4" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => moveFunding(idx, 1)}
-                disabled={idx === d.funding.length - 1}
-                title="Move down — later sources are drawn from last"
-              >
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-              <Button size="icon" variant="ghost" onClick={() => removeFunding(idx)}><Trash2 className="h-4 w-4" /></Button>
+              <div className="col-span-2 flex items-center justify-end gap-0.5 sm:col-auto">
+                <button
+                  type="button"
+                  onClick={() => moveFunding(idx, -1)}
+                  disabled={idx === 0}
+                  title="Move up — drawn from first"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveFunding(idx, 1)}
+                  disabled={idx === d.funding.length - 1}
+                  title="Move down — drawn from last"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeFunding(idx)}
+                  title="Remove"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
