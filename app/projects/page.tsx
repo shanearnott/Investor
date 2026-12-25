@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Plus, Trash2 } from "lucide-react";
 
 import { CurrencySelector } from "@/components/currency-selector";
 import { useData } from "@/components/data-provider";
@@ -431,6 +431,14 @@ function ProjectForm({
       funding: [...p.funding, { kind: "cash", asset_id: null, amount_or_shares: 0 }],
     }));
   const removeFunding = (idx: number) => setD((p) => ({ ...p, funding: p.funding.filter((_, i) => i !== idx) }));
+  const moveFunding = (idx: number, direction: -1 | 1) =>
+    setD((p) => {
+      const j = idx + direction;
+      if (idx < 0 || j < 0 || j >= p.funding.length) return p;
+      const next = [...p.funding];
+      [next[idx], next[j]] = [next[j], next[idx]];
+      return { ...p, funding: next };
+    });
 
   const submit = async () => {
     setError(null);
@@ -564,6 +572,24 @@ function ProjectForm({
                   onChange={(n) => updateFunding(idx, { ...fs, amount_or_shares: n })}
                 />
               ) : null}
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => moveFunding(idx, -1)}
+                disabled={idx === 0}
+                title="Move up — earlier sources are drawn from first"
+              >
+                <ChevronUp className="h-4 w-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => moveFunding(idx, 1)}
+                disabled={idx === d.funding.length - 1}
+                title="Move down — later sources are drawn from last"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
               <Button size="icon" variant="ghost" onClick={() => removeFunding(idx)}><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
